@@ -12,15 +12,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const local = process.argv.includes('--local');
-const wranglerBin = path.join(
-  root,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'wrangler.cmd' : 'wrangler'
-);
+const wranglerEntry = path.join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 
 function wrangler(args) {
-  return execFileSync(wranglerBin, args, {
+  return execFileSync(process.execPath, [wranglerEntry, ...args], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],

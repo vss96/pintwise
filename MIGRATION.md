@@ -55,6 +55,8 @@ can be added later via Workers & Pages → **pintwise** → **Custom domains**.
 
 - **CI secrets** on `vss96/pintwise` (Settings → Secrets and variables → Actions):
   - `CLOUDFLARE_API_TOKEN` — token with **Account → Cloudflare Pages → Edit**
+    and **Account → D1 → Edit** (the deploy workflow applies schema and D1
+    migrations before deploying Pages)
   - `CLOUDFLARE_ACCOUNT_ID` — `8046f690745eca812fc58c2f8c2c64a8`
   - These power `.github/workflows/deploy-cloudflare-pages.yml` (push-to-`main`).
 - **`.env`** now only holds unused Supabase keys (`SUPABASE_*`) — safe to delete.

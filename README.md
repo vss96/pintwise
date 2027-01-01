@@ -83,6 +83,8 @@ deploys automatically. That workflow needs two repo secrets (Settings → Secret
 and variables → Actions):
 
 - `CLOUDFLARE_API_TOKEN` — token with **Account → Cloudflare Pages → Edit**
+  and **Account → D1 → Edit** (D1 access is required so the workflow can apply
+  schema and migrations before deploying)
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account id
 
 ### 5. Access control (write unlock)
