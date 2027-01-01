@@ -12,3 +12,4 @@ migration-data.sql
 
 # wrangler local state
 .wrangler/
+.dev.vars

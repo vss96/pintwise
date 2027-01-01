@@ -47,7 +47,12 @@
             <span id="paid-pints" class="stat-value">0</span>
           </div>
         </div>
-        <button id="refresh-btn" class="btn btn-secondary">↻ Refresh</button>
+        <div class="header-actions">
+          <button id="admin-btn" class="btn btn-secondary crown-btn" type="button" title="Admin unlock" aria-label="Admin unlock">👑</button>
+          <span id="auth-badge" class="auth-badge read-only">Read only</span>
+          <button id="lock-btn" class="btn btn-secondary hidden" type="button">Lock</button>
+          <button id="refresh-btn" class="btn btn-secondary">↻ Refresh</button>
+        </div>
       </div>
     </header>
 
@@ -111,31 +116,90 @@
           <h2>Add New Pint</h2>
           <p>Record a new pint debt</p>
         </div>
-        <form id="add-pint-form" class="add-pint-form">
-          <div class="form-group">
-            <label for="debtor">Who owes the pint?</label>
-            <input type="text" id="debtor" name="debtor" required placeholder="Enter name">
-          </div>
+        <section id="unlock-gate" class="unlock-gate">
+          <div class="unlock-card">
+            <h3>Prove you can add entries</h3>
+            <p class="unlock-hint">Read-only visitors can browse everything. Enter today's phrase to add entries.</p>
 
-          <div class="form-group">
-            <label for="creditor">Who is owed the pint?</label>
-            <input type="text" id="creditor" name="creditor" required placeholder="Enter name">
-          </div>
+            <form id="phrase-form" class="phrase-form">
+              <label for="phrase-input">Today's phrase</label>
+              <div class="phrase-row">
+                <input type="text" id="phrase-input" name="phrase" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. amber-otter" required>
+                <button type="submit" class="btn btn-primary">Unlock</button>
+              </div>
+            </form>
 
-          <div class="form-group">
-            <label for="amount">Number of pints</label>
-            <input type="number" id="amount" name="amount" min="0.5" step="0.5" value="1" required>
+            <button id="gate-admin-btn" class="btn btn-secondary gate-admin-btn" type="button">👑 Admin unlock</button>
           </div>
+        </section>
 
-          <div class="form-group">
-            <label for="description">Description (optional)</label>
-            <input type="text" id="description" name="description" placeholder="e.g., Lost a bet, birthday drinks">
-          </div>
+        <div id="add-form-wrap" class="hidden">
+          <form id="add-pint-form" class="add-pint-form">
+            <div class="form-group">
+              <label for="debtor">Who owes the pint?</label>
+              <input type="text" id="debtor" name="debtor" required placeholder="Enter name">
+            </div>
 
-          <button type="submit" class="btn btn-primary">Add Pint Entry</button>
-        </form>
+            <div class="form-group">
+              <label for="creditor">Who is owed the pint?</label>
+              <input type="text" id="creditor" name="creditor" required placeholder="Enter name">
+            </div>
+
+            <div class="form-group">
+              <label for="amount">Number of pints</label>
+              <input type="number" id="amount" name="amount" min="0.5" step="0.5" value="1" required>
+            </div>
+
+            <div class="form-group">
+              <label for="description">Description (optional)</label>
+              <input type="text" id="description" name="description" placeholder="e.g., Lost a bet, birthday drinks">
+            </div>
+
+            <button type="submit" class="btn btn-primary">Add Pint Entry</button>
+          </form>
+        </div>
       </div>
     </main>
+
+    <!-- Admin unlock modal -->
+    <div id="admin-modal" class="modal hidden">
+      <div class="modal-backdrop" data-modal-close></div>
+      <div class="modal-card unlock-card" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+        <button id="admin-modal-close" class="modal-close" type="button" aria-label="Close">×</button>
+        <h3 id="admin-modal-title" class="modal-title">👑 Admin</h3>
+
+        <div id="admin-locked-view">
+          <p class="unlock-hint">Enter the 6-digit PIN and draw the pattern by dragging across the dots.</p>
+
+          <form id="admin-form" class="admin-unlock">
+            <div class="form-group">
+              <label for="pin-input">6-digit admin PIN</label>
+              <div class="phrase-row">
+                <input type="password" id="pin-input" name="pin" class="pin-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="••••••" required>
+              </div>
+            </div>
+
+            <p class="pattern-label" id="pattern-label">Admin pattern</p>
+            <div id="pattern-grid" class="pattern-grid" role="group" aria-labelledby="pattern-label"></div>
+            <p id="pattern-status" class="pattern-status">Drag across at least 4 dots</p>
+
+            <div class="pattern-actions">
+              <button id="pattern-clear" class="btn btn-secondary" type="button">Clear</button>
+              <button id="admin-submit" class="btn btn-primary" type="submit" disabled>Unlock Admin</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="admin-unlocked-view" class="hidden">
+          <p class="unlock-hint">Admin unlocked. Share today's phrase with friends who should be able to add entries today (it changes every day, UTC).</p>
+          <div class="daily-phrase-row">
+            <code id="daily-phrase" class="daily-phrase">…</code>
+            <button id="copy-phrase-btn" class="btn btn-secondary" type="button">Copy</button>
+          </div>
+          <button id="admin-modal-lock" class="btn btn-secondary modal-lock-btn" type="button">Lock admin</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Footer -->
     <footer class="app-footer">

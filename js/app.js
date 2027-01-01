@@ -5,12 +5,359 @@
 // Import database module
 import './database.js';
 
+const AUTH_STORAGE_KEY = 'pintwise_auth';
+
 class PintApp {
   constructor() {
     this.db = new PintDatabase();
     this.currentView = 'pending';
     this.allEntries = [];
+    this.pattern = [];
+    this.patternDragging = false;
+    this.patternDragPoint = null;
+    this.auth = this.loadAuth();
+    this.db.setToken(this.auth?.token || null);
     this.init();
+  }
+
+  get isAdmin() {
+    return this.auth?.role === 'admin';
+  }
+
+  get canAdd() {
+    return this.auth?.role === 'admin' || this.auth?.role === 'contributor';
+  }
+
+  loadAuth() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || 'null');
+      if (!stored?.token || !stored?.role) return null;
+      if (typeof stored.expiresAt === 'string' && Date.parse(stored.expiresAt) <= Date.now()) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        return null;
+      }
+      return stored;
+    } catch {
+      return null;
+    }
+  }
+
+  setAuth(session) {
+    this.auth = session;
+    this.db.setToken(session.token);
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      /* private mode / storage disabled: keep session in memory */
+    }
+    if (session.role !== 'admin') this.dailyPhrase = null;
+    this.updateAuthUI();
+    this.updateCurrentView();
+  }
+
+  clearAuth() {
+    this.auth = null;
+    this.dailyPhrase = null;
+    this.db.setToken(null);
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    this.pattern = [];
+    this.patternDragging = false;
+    this.patternDragPoint = null;
+    const phraseEl = document.getElementById('daily-phrase');
+    if (phraseEl) phraseEl.textContent = '…';
+    this.updatePatternUI();
+    this.updateAuthUI();
+    this.updateCurrentView();
+  }
+
+  updateAuthUI() {
+    const badge = document.getElementById('auth-badge');
+    if (badge) {
+      const label = this.isAdmin ? 'Admin' : this.canAdd ? 'Can add' : 'Read only';
+      badge.textContent = label;
+      badge.className = `auth-badge ${this.isAdmin ? 'admin' : this.canAdd ? 'contributor' : 'read-only'}`;
+    }
+
+    const lockBtn = document.getElementById('lock-btn');
+    if (lockBtn) lockBtn.classList.toggle('hidden', !this.auth);
+
+    const unlockGate = document.getElementById('unlock-gate');
+    if (unlockGate) unlockGate.classList.toggle('hidden', this.canAdd);
+
+    const addFormWrap = document.getElementById('add-form-wrap');
+    if (addFormWrap) addFormWrap.classList.toggle('hidden', !this.canAdd);
+
+    const adminLockedView = document.getElementById('admin-locked-view');
+    if (adminLockedView) adminLockedView.classList.toggle('hidden', this.isAdmin);
+
+    const adminUnlockedView = document.getElementById('admin-unlocked-view');
+    if (adminUnlockedView) adminUnlockedView.classList.toggle('hidden', !this.isAdmin);
+
+    if (this.isAdmin) {
+      const phraseEl = document.getElementById('daily-phrase');
+      if (phraseEl && this.dailyPhrase) phraseEl.textContent = this.dailyPhrase;
+      if (!this.dailyPhrase) this.loadDailyPhrase();
+    }
+  }
+
+  openAdminModal() {
+    const modal = document.getElementById('admin-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    document.body.classList.add('modal-open');
+    if (!this.isAdmin) {
+      const pinInput = document.getElementById('pin-input');
+      if (pinInput) setTimeout(() => pinInput.focus(), 0);
+    }
+  }
+
+  closeAdminModal() {
+    const modal = document.getElementById('admin-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    document.body.classList.remove('modal-open');
+    this.pattern = [];
+    this.patternDragging = false;
+    this.patternDragPoint = null;
+    this.updatePatternUI();
+    const pinInput = document.getElementById('pin-input');
+    if (pinInput) pinInput.value = '';
+    this.updateAdminFormState();
+  }
+
+  async loadDailyPhrase() {
+    if (!this.isAdmin) return;
+    try {
+      const data = await this.db.getDailyPhrase();
+      this.dailyPhrase = data.phrase;
+      const el = document.getElementById('daily-phrase');
+      if (el) el.textContent = data.phrase;
+    } catch (error) {
+      console.error('Failed to load daily phrase:', error);
+      if (error.status === 401 || error.status === 403) {
+        this.clearAuth();
+        this.showError('Admin session expired. Unlock again.');
+      }
+    }
+  }
+
+  async handlePhraseUnlock(e) {
+    e.preventDefault();
+    const input = document.getElementById('phrase-input');
+    const phrase = input?.value.trim();
+    if (!phrase) return;
+
+    try {
+      const session = await this.db.unlockWithPhrase(phrase);
+      this.setAuth(session);
+      if (input) input.value = '';
+      this.showSuccess('Unlocked! You can add entries today.');
+    } catch (error) {
+      console.error('Phrase unlock failed:', error);
+      this.showError(
+        error.status === 401 ? 'Incorrect phrase.'
+          : error.status === 429 ? (error.detail || 'Too many attempts. Try again later.')
+          : error.status === 503 ? 'Write access is not configured yet.'
+          : 'Could not unlock.'
+      );
+    }
+  }
+
+  buildPatternGrid() {
+    const grid = document.getElementById('pattern-grid');
+    if (!grid) return;
+    grid.innerHTML = '<svg class="pattern-lines" aria-hidden="true"><polyline points=""></polyline></svg>';
+    for (let n = 1; n <= 9; n++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pattern-dot';
+      btn.dataset.node = String(n);
+      btn.setAttribute('aria-label', `Dot ${n}`);
+      // Keyboard/screen-reader activation (pointer input is handled by drag).
+      btn.addEventListener('click', (e) => {
+        if (e.detail !== 0) return;
+        if (this.pattern.includes(n)) return;
+        this.pattern.push(n);
+        this.updatePatternUI();
+      });
+      grid.appendChild(btn);
+    }
+
+    grid.addEventListener('pointerdown', (e) => this.startPatternDrag(e));
+    grid.addEventListener('pointermove', (e) => this.movePatternDrag(e));
+    grid.addEventListener('pointerup', (e) => this.endPatternDrag(e));
+    grid.addEventListener('pointercancel', (e) => this.endPatternDrag(e));
+
+    this.updatePatternUI();
+  }
+
+  patternGeometry() {
+    const grid = document.getElementById('pattern-grid');
+    if (!grid) return [];
+    const gridRect = grid.getBoundingClientRect();
+    return Array.from(grid.querySelectorAll('.pattern-dot')).map(dot => {
+      const rect = dot.getBoundingClientRect();
+      return {
+        node: Number(dot.dataset.node),
+        radius: rect.width / 2,
+        x: rect.left + rect.width / 2 - gridRect.left,
+        y: rect.top + rect.height / 2 - gridRect.top,
+      };
+    });
+  }
+
+  eventPoint(e, grid) {
+    const rect = grid.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  dotAtPoint(point, geometry) {
+    let nearest = null;
+    let bestDistance = Infinity;
+    for (const dot of geometry) {
+      const distance = Math.hypot(point.x - dot.x, point.y - dot.y);
+      if (distance <= dot.radius * 1.15 && distance < bestDistance) {
+        bestDistance = distance;
+        nearest = dot;
+      }
+    }
+    return nearest;
+  }
+
+  startPatternDrag(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const grid = e.currentTarget;
+    const point = this.eventPoint(e, grid);
+    const hit = this.dotAtPoint(point, this.patternGeometry());
+    if (!hit) return;
+    e.preventDefault();
+    this.patternDragging = true;
+    this.patternDragPoint = point;
+    try {
+      grid.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer capture not available */
+    }
+    if (!this.pattern.includes(hit.node)) this.pattern.push(hit.node);
+    this.updatePatternUI();
+  }
+
+  movePatternDrag(e) {
+    if (!this.patternDragging) return;
+    e.preventDefault();
+    const grid = e.currentTarget;
+    const point = this.eventPoint(e, grid);
+    this.patternDragPoint = point;
+    const hit = this.dotAtPoint(point, this.patternGeometry());
+    if (hit && !this.pattern.includes(hit.node)) {
+      this.pattern.push(hit.node);
+    }
+    this.updatePatternUI();
+  }
+
+  endPatternDrag(e) {
+    if (!this.patternDragging) return;
+    this.patternDragging = false;
+    this.patternDragPoint = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    this.updatePatternUI();
+  }
+
+  updatePatternUI() {
+    const grid = document.getElementById('pattern-grid');
+    if (grid) {
+      grid.querySelectorAll('.pattern-dot').forEach(dot => {
+        const index = this.pattern.indexOf(Number(dot.dataset.node));
+        dot.classList.toggle('selected', index !== -1);
+        dot.textContent = index !== -1 ? String(index + 1) : '';
+      });
+
+      const geometry = this.patternGeometry();
+      const polyline = grid.querySelector('.pattern-lines polyline');
+      const svg = grid.querySelector('.pattern-lines');
+      if (polyline && svg) {
+        const rect = grid.getBoundingClientRect();
+        svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+        const points = this.pattern
+          .map(node => geometry.find(dot => dot.node === node))
+          .filter(Boolean)
+          .map(dot => `${dot.x},${dot.y}`);
+        if (this.patternDragging && this.patternDragPoint) {
+          points.push(`${this.patternDragPoint.x},${this.patternDragPoint.y}`);
+        }
+        polyline.setAttribute('points', points.join(' '));
+      }
+    }
+    const status = document.getElementById('pattern-status');
+    if (status) {
+      status.textContent = this.pattern.length === 0
+        ? 'Drag across at least 4 dots'
+        : `${this.pattern.length} dot${this.pattern.length === 1 ? '' : 's'} selected`;
+    }
+    this.updateAdminFormState();
+  }
+
+  updateAdminFormState() {
+    const pinInput = document.getElementById('pin-input');
+    const pin = (pinInput?.value || '').trim();
+    const submit = document.getElementById('admin-submit');
+    if (submit) {
+      submit.disabled = !/^\d{6}$/.test(pin) || this.pattern.length < 4;
+    }
+  }
+
+  async handleAdminUnlock(e) {
+    e.preventDefault();
+    const input = document.getElementById('pin-input');
+    const pin = input?.value.trim();
+    if (!/^\d{6}$/.test(pin || '')) {
+      this.showError('Enter the 6-digit admin PIN.');
+      return;
+    }
+    if (this.pattern.length < 4) {
+      this.showError('Draw at least 4 dots.');
+      return;
+    }
+
+    try {
+      const session = await this.db.unlockAdmin(pin, this.pattern);
+      this.setAuth(session);
+      this.pattern = [];
+      this.updatePatternUI();
+      if (input) input.value = '';
+      this.updateAdminFormState();
+      this.showSuccess('Admin unlocked!');
+    } catch (error) {
+      console.error('Admin unlock failed:', error);
+      this.pattern = [];
+      this.updatePatternUI();
+      if (input) input.value = '';
+      this.updateAdminFormState();
+      this.showError(
+        error.status === 401 ? 'Incorrect PIN or pattern.'
+          : error.status === 429 ? (error.detail || 'Too many attempts. Try again later.')
+          : error.status === 503 ? 'Admin access is not configured yet.'
+          : 'Could not unlock admin.'
+      );
+    }
+  }
+
+  async copyDailyPhrase() {
+    if (!this.dailyPhrase) return;
+    try {
+      await navigator.clipboard.writeText(this.dailyPhrase);
+      this.showSuccess('Phrase copied!');
+    } catch {
+      this.showError('Could not copy phrase.');
+    }
   }
 
   async init() {
@@ -67,6 +414,75 @@ class PintApp {
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => this.loadData());
     }
+
+    // Auth: daily phrase unlock
+    const phraseForm = document.getElementById('phrase-form');
+    if (phraseForm) {
+      phraseForm.addEventListener('submit', (e) => this.handlePhraseUnlock(e));
+    }
+
+    // Auth: admin modal + PIN/pattern unlock
+    this.buildPatternGrid();
+    const adminBtn = document.getElementById('admin-btn');
+    if (adminBtn) {
+      adminBtn.addEventListener('click', () => this.openAdminModal());
+    }
+    const gateAdminBtn = document.getElementById('gate-admin-btn');
+    if (gateAdminBtn) {
+      gateAdminBtn.addEventListener('click', () => this.openAdminModal());
+    }
+    const modalClose = document.getElementById('admin-modal-close');
+    if (modalClose) {
+      modalClose.addEventListener('click', () => this.closeAdminModal());
+    }
+    const modal = document.getElementById('admin-modal');
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.dataset.modalClose !== undefined) {
+          this.closeAdminModal();
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.closeAdminModal();
+    });
+    const adminForm = document.getElementById('admin-form');
+    if (adminForm) {
+      adminForm.addEventListener('submit', (e) => this.handleAdminUnlock(e));
+    }
+    const pinInput = document.getElementById('pin-input');
+    if (pinInput) {
+      pinInput.addEventListener('input', () => this.updateAdminFormState());
+    }
+    const patternClear = document.getElementById('pattern-clear');
+    if (patternClear) {
+      patternClear.addEventListener('click', () => {
+        this.pattern = [];
+        this.patternDragging = false;
+        this.patternDragPoint = null;
+        this.updatePatternUI();
+      });
+    }
+    const modalLock = document.getElementById('admin-modal-lock');
+    if (modalLock) {
+      modalLock.addEventListener('click', () => {
+        this.clearAuth();
+        this.closeAdminModal();
+        this.showSuccess('Locked. Now read-only.');
+      });
+    }
+
+    // Auth: lock / copy phrase
+    const lockBtn = document.getElementById('lock-btn');
+    if (lockBtn) {
+      lockBtn.addEventListener('click', () => this.clearAuth());
+    }
+    const copyPhraseBtn = document.getElementById('copy-phrase-btn');
+    if (copyPhraseBtn) {
+      copyPhraseBtn.addEventListener('click', () => this.copyDailyPhrase());
+    }
+
+    this.updateAuthUI();
   }
 
   async loadData() {
@@ -143,6 +559,7 @@ class PintApp {
           </div>
           <div class="pint-date">${this.formatDate(entry.date_created)}</div>
         </div>
+        ${this.isAdmin ? `
         <div class="pint-actions">
           <button class="btn btn-success" onclick="app.markAsPaid(${entry.id})">
             Mark Paid
@@ -150,7 +567,7 @@ class PintApp {
           <button class="btn btn-danger" onclick="app.deletePint(${entry.id})">
             Delete
           </button>
-        </div>
+        </div>` : ''}
       </div>
     `).join('');
   }
@@ -244,6 +661,7 @@ class PintApp {
       this.showSuccess('Pint entry added successfully!');
     } catch (error) {
       console.error('Failed to add pint:', error);
+      if (this.handleAuthError(error)) return;
       this.showError('Failed to add pint entry.');
     } finally {
       this.showLoading(false);
@@ -265,6 +683,7 @@ class PintApp {
       }
     } catch (error) {
       console.error('Failed to mark as paid:', error);
+      if (this.handleAuthError(error)) return;
       this.showError('Failed to mark pint as paid.');
     } finally {
       this.showLoading(false);
@@ -286,10 +705,22 @@ class PintApp {
       }
     } catch (error) {
       console.error('Failed to delete pint:', error);
+      if (this.handleAuthError(error)) return;
       this.showError('Failed to delete pint entry.');
     } finally {
       this.showLoading(false);
     }
+  }
+
+  handleAuthError(error) {
+    if (error?.status !== 401 && error?.status !== 403) return false;
+    this.clearAuth();
+    this.showError(
+      error.status === 403
+        ? 'Admin unlock required.'
+        : 'Access expired. Unlock again.'
+    );
+    return true;
   }
 
   handleSearch(query) {
@@ -352,6 +783,7 @@ class PintApp {
             </div>
             <div class="pint-date">${this.formatDate(entry.date_created)}</div>
           </div>
+          ${this.isAdmin ? `
           <div class="pint-actions">
             <button class="btn btn-success" onclick="app.markAsPaid(${entry.id})">
               Mark Paid
@@ -359,7 +791,7 @@ class PintApp {
             <button class="btn btn-danger" onclick="app.deletePint(${entry.id})">
               Delete
             </button>
-          </div>
+          </div>` : ''}
         </div>
       `).join('');
     } else {

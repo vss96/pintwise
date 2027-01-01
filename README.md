@@ -49,6 +49,8 @@ npx wrangler d1 execute pintwise --local  --file=schema.sql
 ```
 
 `wrangler.toml` binds the database to the `DB` binding used by the Functions.
+Re-run `npm run db:apply` after schema changes (it is idempotent and also creates
+the `auth_throttle` table).
 
 ### 3. Local development
 
@@ -77,7 +79,40 @@ and variables → Actions):
 - `CLOUDFLARE_API_TOKEN` — token with **Account → Cloudflare Pages → Edit**
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account id
 
-### 5. Custom domain (optional)
+### 5. Access control (write unlock)
+
+Reads are public; writes need an unlock inside the app:
+
+- **Daily phrase (contributor)** — a random `adjective-noun` phrase that
+  changes every UTC day and is derived from `AUTH_SECRET`. Entering it in the
+  Add Pint view grants add-entry rights until the end of the UTC day.
+- **Admin PIN + pattern (admin)** — both a 6-digit number (e.g. `159632`) and
+  a 3x3 dot pattern (4–9 unique dots, e.g. `1-5-9-6`) are required. Unlocking
+  admin grants add, mark paid, delete, and lets the admin see and share today's
+  phrase.
+- Everyone else is read-only.
+
+Set the two secrets in Cloudflare Pages (and locally in `.dev.vars` for
+`npm run pages:dev`):
+
+```bash
+npx wrangler pages secret put AUTH_SECRET --project-name=pintwise
+npx wrangler pages secret put ADMIN_PIN --project-name=pintwise
+npx wrangler pages secret put ADMIN_PATTERN --project-name=pintwise
+```
+
+`.dev.vars` example:
+
+```
+AUTH_SECRET=change-me-to-a-long-random-string
+ADMIN_PIN=159632
+ADMIN_PATTERN=1596
+```
+
+The blog's beer-jackpot integration writes to the `PINTWISE_DB` D1 binding
+directly, so these HTTP unlock rules do not affect it.
+
+### 6. Custom domain (optional)
 
 The app is served from `pintwise.pages.dev`. To use a custom domain, in the
 Cloudflare dashboard go to Workers & Pages → **pintwise** → **Custom domains**
@@ -89,13 +124,16 @@ provisioned automatically.
 ### Adding Pint Entries
 
 1. Click "Add Pint" in the navigation
-2. Enter who owes the pint and who is owed
-3. Optionally add a description and specify number of pints
-4. Click "Add Pint Entry"
+2. Unlock write access: enter today's phrase (add entries), or click the 👑
+   crown in the header to enter the admin PIN + drag the 3×3 pattern (full admin
+   rights). Admin sees and copies today's phrase in the crown dialog.
+3. Enter who owes the pint and who is owed
+4. Optionally add a description and specify number of pints
+5. Click "Add Pint Entry"
 
 ### Managing Debts
 
-- **Pending Tab**: View all unpaid pints with options to mark as paid or delete
+- **Pending Tab**: View all unpaid pints; admin unlock adds mark-as-paid and delete buttons
 - **All Pints Tab**: See complete history of all transactions
 - **Net Balances Tab**: View consolidated debts between people
 
@@ -123,15 +161,21 @@ CREATE TABLE IF NOT EXISTS pint_entries (
 
 ## API
 
-| Method | Route              | Purpose                          |
-|--------|--------------------|----------------------------------|
-| GET    | `/api/pints`       | List all (`?status=pending` filter) |
-| POST   | `/api/pints`       | Add an entry                     |
-| PATCH  | `/api/pints/:id`   | Mark an entry paid               |
-| DELETE | `/api/pints/:id`   | Delete an entry                  |
+| Method | Route                    | Auth              | Purpose                             |
+|--------|--------------------------|-------------------|-------------------------------------|
+| GET    | `/api/pints`             | public            | List all (`?status=pending` filter) |
+| POST   | `/api/pints`             | contributor/admin | Add an entry                        |
+| PATCH  | `/api/pints/:id`         | admin             | Mark an entry paid                  |
+| DELETE | `/api/pints/:id`         | admin             | Delete an entry                     |
+| POST   | `/api/auth/phrase`       | public (phrase)   | Verify daily phrase, get token      |
+| GET    | `/api/auth/phrase`       | admin             | Reveal today's phrase               |
+| POST   | `/api/auth/admin`        | public (PIN+pattern) | Verify admin PIN + pattern, get token |
 
-> **Note:** the API is currently unauthenticated (same posture as the previous
-> Supabase RLS-allow-all setup). See `MIGRATION.md` for hardening options.
+Write routes expect `Authorization: Bearer <token>` from the unlock endpoints.
+
+The unlock endpoints (`/api/auth/admin` and `/api/auth/phrase`) are throttled
+per client IP via D1: after 10 failed attempts in 15 minutes the IP is locked
+out for 15 minutes (HTTP 429 with `Retry-After`).
 
 ## Technology Stack
 
@@ -164,7 +208,7 @@ If you encounter any issues:
 
 ## Roadmap
 
-- [ ] Authentication / access control
+- [x] Authentication / access control
 - [ ] Group management
 - [ ] Email notifications
 - [ ] Integration with payment apps

@@ -6,12 +6,20 @@
 class PintDatabase {
   constructor(baseUrl = '/api') {
     this.baseUrl = baseUrl;
+    this.token = null;
+  }
+
+  setToken(token) {
+    this.token = token || null;
   }
 
   async _request(path, options = {}) {
+    const headers = { 'content-type': 'application/json' };
+    if (this.token) headers.authorization = `Bearer ${this.token}`;
+
     const res = await fetch(`${this.baseUrl}${path}`, {
-      headers: { 'content-type': 'application/json' },
       ...options,
+      headers: { ...headers, ...(options.headers || {}) },
     });
     if (!res.ok) {
       let detail = '';
@@ -20,11 +28,36 @@ class PintDatabase {
       } catch {
         /* non-JSON error body */
       }
-      throw new Error(`Request failed (${res.status}) ${detail}`.trim());
+      const error = new Error(`Request failed (${res.status}) ${detail}`.trim());
+      error.status = res.status;
+      error.detail = detail;
+      throw error;
     }
     if (res.status === 204) return null;
     return res.json();
   }
+
+  // --- Auth ---
+
+  async unlockWithPhrase(phrase) {
+    return this._request('/auth/phrase', {
+      method: 'POST',
+      body: JSON.stringify({ phrase }),
+    });
+  }
+
+  async unlockAdmin(pin, pattern) {
+    return this._request('/auth/admin', {
+      method: 'POST',
+      body: JSON.stringify({ pin, pattern }),
+    });
+  }
+
+  async getDailyPhrase() {
+    return this._request('/auth/phrase');
+  }
+
+  // --- Pints ---
 
   async addPintEntry(debtor, creditor, description = '', amount = 1.0) {
     const data = await this._request('/pints', {

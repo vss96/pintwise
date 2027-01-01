@@ -1,10 +1,15 @@
+import { authenticate } from '../../_lib/auth.js';
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
     headers: { 'content-type': 'application/json' },
   });
 
-export async function onRequestPatch({ params, env }) {
+export async function onRequestPatch({ request, params, env }) {
+  const auth = await authenticate(request, env, ['admin']);
+  if (!auth.ok) return json({ error: auth.error }, auth.status);
+
   const id = Number(params.id);
   if (!id) return json({ error: 'Invalid id' }, 400);
   try {
@@ -21,7 +26,10 @@ export async function onRequestPatch({ params, env }) {
   }
 }
 
-export async function onRequestDelete({ params, env }) {
+export async function onRequestDelete({ request, params, env }) {
+  const auth = await authenticate(request, env, ['admin']);
+  if (!auth.ok) return json({ error: auth.error }, auth.status);
+
   const id = Number(params.id);
   if (!id) return json({ error: 'Invalid id' }, 400);
   try {
