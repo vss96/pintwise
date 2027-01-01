@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     return json(
       {
         error:
-          'Admin access is not configured (need ADMIN_PIN 6 digits and ADMIN_PATTERN 4-9 digits)',
+          'Admin access is not configured (need ADMIN_PIN 6 digits and ADMIN_PATTERN 4+ digits)',
       },
       503
     );

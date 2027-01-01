@@ -180,7 +180,6 @@ class PintApp {
       // Keyboard/screen-reader activation (pointer input is handled by drag).
       btn.addEventListener('click', (e) => {
         if (e.detail !== 0) return;
-        if (this.pattern.includes(n)) return;
         this.pattern.push(n);
         this.updatePatternUI();
       });
@@ -242,7 +241,9 @@ class PintApp {
     } catch {
       /* pointer capture not available */
     }
-    if (!this.pattern.includes(hit.node)) this.pattern.push(hit.node);
+    if (this.pattern[this.pattern.length - 1] !== hit.node) {
+      this.pattern.push(hit.node);
+    }
     this.updatePatternUI();
   }
 
@@ -253,7 +254,7 @@ class PintApp {
     const point = this.eventPoint(e, grid);
     this.patternDragPoint = point;
     const hit = this.dotAtPoint(point, this.patternGeometry());
-    if (hit && !this.pattern.includes(hit.node)) {
+    if (hit && this.pattern[this.pattern.length - 1] !== hit.node) {
       this.pattern.push(hit.node);
     }
     this.updatePatternUI();
@@ -275,7 +276,7 @@ class PintApp {
     const grid = document.getElementById('pattern-grid');
     if (grid) {
       grid.querySelectorAll('.pattern-dot').forEach(dot => {
-        const index = this.pattern.indexOf(Number(dot.dataset.node));
+        const index = this.pattern.lastIndexOf(Number(dot.dataset.node));
         dot.classList.toggle('selected', index !== -1);
         dot.textContent = index !== -1 ? String(index + 1) : '';
       });
@@ -300,7 +301,7 @@ class PintApp {
     if (status) {
       status.textContent = this.pattern.length === 0
         ? 'Drag across at least 4 dots'
-        : `${this.pattern.length} dot${this.pattern.length === 1 ? '' : 's'} selected`;
+        : `${this.pattern.length} step${this.pattern.length === 1 ? '' : 's'} selected`;
     }
     this.updateAdminFormState();
   }

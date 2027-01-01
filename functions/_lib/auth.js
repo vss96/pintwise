@@ -9,7 +9,7 @@
  * Secrets live in Pages env (wrangler pages secret put):
  *  - AUTH_SECRET:   HMAC key for signing session tokens and picking phrases
  *  - ADMIN_PIN:     exactly 6 digits, e.g. "159632"
- *  - ADMIN_PATTERN: 4-9 unique digits 1-9, e.g. "1596" or "1-5-9-6"
+ *  - ADMIN_PATTERN: 4+ digits 1-9, repeats allowed, e.g. "1596" or "1-5-9-6"
  *
  * Reads stay public. Tokens are stateless HMAC-signed payloads.
  */
