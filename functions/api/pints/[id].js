@@ -27,16 +27,39 @@ export async function onRequestPatch({ request, params, env }) {
 }
 
 export async function onRequestDelete({ request, params, env }) {
-  const auth = await authenticate(request, env, ['admin']);
+  const auth = await authenticate(request, env, ['contributor', 'admin']);
   if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   const id = Number(params.id);
   if (!id) return json({ error: 'Invalid id' }, 400);
   try {
-    const { meta } = await env.DB.prepare('DELETE FROM pint_entries WHERE id = ?')
+    if (auth.role === 'admin') {
+      const { meta } = await env.DB.prepare(
+        'DELETE FROM pint_entries WHERE id = ?'
+      )
+        .bind(id)
+        .run();
+      if (meta.changes === 0) return json({ error: 'Not found' }, 404);
+      return json({ success: true });
+    }
+
+    const row = await env.DB.prepare(
+      'SELECT created_by FROM pint_entries WHERE id = ?'
+    )
       .bind(id)
+      .first();
+    if (!row) return json({ error: 'Not found' }, 404);
+    if (!auth.cid || row.created_by !== auth.cid) {
+      return json({ error: 'You can only delete entries you added' }, 403);
+    }
+    const { meta } = await env.DB.prepare(
+      'DELETE FROM pint_entries WHERE id = ? AND created_by = ?'
+    )
+      .bind(id, auth.cid)
       .run();
-    if (meta.changes === 0) return json({ error: 'Not found' }, 404);
+    if (meta.changes === 0) {
+      return json({ error: 'You can only delete entries you added' }, 403);
+    }
     return json({ success: true });
   } catch (err) {
     console.error('DELETE /api/pints/:id failed:', err);

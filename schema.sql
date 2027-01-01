@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS pint_entries (
     amount       REAL NOT NULL DEFAULT 1.0,
     date_created TEXT,
     date_paid    TEXT,
-    status       TEXT NOT NULL DEFAULT 'pending'
+    status       TEXT NOT NULL DEFAULT 'pending',
+    created_by   TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_pint_entries_status        ON pint_entries(status);

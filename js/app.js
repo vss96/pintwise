@@ -559,17 +559,24 @@ class PintApp {
           </div>
           <div class="pint-date">${this.formatDate(entry.date_created)}</div>
         </div>
-        ${this.isAdmin ? `
-        <div class="pint-actions">
-          <button class="btn btn-success" onclick="app.markAsPaid(${entry.id})">
-            Mark Paid
-          </button>
-          <button class="btn btn-danger" onclick="app.deletePint(${entry.id})">
-            Delete
-          </button>
-        </div>` : ''}
+        ${this.renderEntryActions(entry)}
       </div>
     `).join('');
+  }
+
+  renderEntryActions(entry) {
+    if (!this.isAdmin && !entry.can_delete) return '';
+    return `
+        <div class="pint-actions">
+          ${this.isAdmin ? `
+          <button class="btn btn-success" onclick="app.markAsPaid(${entry.id})">
+            Mark Paid
+          </button>` : ''}
+          ${this.isAdmin || entry.can_delete ? `
+          <button class="btn btn-danger" onclick="app.deletePint(${entry.id})">
+            Delete
+          </button>` : ''}
+        </div>`;
   }
 
   renderAllPints() {
@@ -713,14 +720,16 @@ class PintApp {
   }
 
   handleAuthError(error) {
-    if (error?.status !== 401 && error?.status !== 403) return false;
-    this.clearAuth();
-    this.showError(
-      error.status === 403
-        ? 'Admin unlock required.'
-        : 'Access expired. Unlock again.'
-    );
-    return true;
+    if (error?.status === 401) {
+      this.clearAuth();
+      this.showError(error.detail || 'Access expired. Unlock again.');
+      return true;
+    }
+    if (error?.status === 403) {
+      this.showError(error.detail || 'You do not have permission to do that.');
+      return true;
+    }
+    return false;
   }
 
   handleSearch(query) {
@@ -783,15 +792,7 @@ class PintApp {
             </div>
             <div class="pint-date">${this.formatDate(entry.date_created)}</div>
           </div>
-          ${this.isAdmin ? `
-          <div class="pint-actions">
-            <button class="btn btn-success" onclick="app.markAsPaid(${entry.id})">
-              Mark Paid
-            </button>
-            <button class="btn btn-danger" onclick="app.deletePint(${entry.id})">
-              Delete
-            </button>
-          </div>` : ''}
+          ${this.renderEntryActions(entry)}
         </div>
       `).join('');
     } else {

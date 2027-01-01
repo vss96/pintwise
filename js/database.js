@@ -7,6 +7,32 @@ class PintDatabase {
   constructor(baseUrl = '/api') {
     this.baseUrl = baseUrl;
     this.token = null;
+    this.clientId = this.loadClientId();
+  }
+
+  loadClientId() {
+    const key = 'pintwise_client_id';
+    try {
+      let id = localStorage.getItem(key);
+      if (!id || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+        id = this.generateClientId();
+        localStorage.setItem(key, id);
+      }
+      return id;
+    } catch {
+      return this.generateClientId();
+    }
+  }
+
+  generateClientId() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return `client-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
   }
 
   setToken(token) {
@@ -42,7 +68,7 @@ class PintDatabase {
   async unlockWithPhrase(phrase) {
     return this._request('/auth/phrase', {
       method: 'POST',
-      body: JSON.stringify({ phrase }),
+      body: JSON.stringify({ phrase, clientId: this.clientId }),
     });
   }
 

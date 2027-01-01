@@ -1,4 +1,4 @@
-import { authenticate } from '../_lib/auth.js';
+import { authenticate, getOptionalAuth } from '../_lib/auth.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -10,16 +10,31 @@ const MAX_NAME_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 300;
 const MAX_AMOUNT = 1000;
 
+const ENTRY_COLUMNS =
+  'id, debtor, creditor, description, amount, date_created, date_paid, status, created_by';
+
 export async function onRequestGet({ request, env }) {
   const status = new URL(request.url).searchParams.get('status');
   try {
+    const auth = await getOptionalAuth(request, env);
     const stmt = status
       ? env.DB.prepare(
-          'SELECT * FROM pint_entries WHERE status = ? ORDER BY date_created DESC'
+          `SELECT ${ENTRY_COLUMNS} FROM pint_entries WHERE status = ? ORDER BY date_created DESC`
         ).bind(status)
-      : env.DB.prepare('SELECT * FROM pint_entries ORDER BY date_created DESC');
+      : env.DB.prepare(
+          `SELECT ${ENTRY_COLUMNS} FROM pint_entries ORDER BY date_created DESC`
+        );
     const { results } = await stmt.all();
-    return json(results);
+    const entries = results.map(row => {
+      const canDelete =
+        auth?.role === 'admin' ||
+        (auth?.role === 'contributor' &&
+          Boolean(auth.cid) &&
+          row.created_by === auth.cid);
+      const { created_by, ...entry } = row;
+      return { ...entry, can_delete: canDelete };
+    });
+    return json(entries);
   } catch (err) {
     console.error('GET /api/pints failed:', err);
     return json({ error: 'Internal server error' }, 500);
@@ -63,11 +78,21 @@ export async function onRequestPost({ request, env }) {
     );
   }
 
+  const createdBy = auth.role === 'contributor' ? auth.cid : null;
+
   try {
     const { meta } = await env.DB.prepare(
-      'INSERT INTO pint_entries (debtor, creditor, description, amount, date_created, status) VALUES (?, ?, ?, ?, ?, ?)'
+      'INSERT INTO pint_entries (debtor, creditor, description, amount, date_created, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)'
     )
-      .bind(debtor, creditor, description, amount, new Date().toISOString(), 'pending')
+      .bind(
+        debtor,
+        creditor,
+        description,
+        amount,
+        new Date().toISOString(),
+        'pending',
+        createdBy
+      )
       .run();
     return json({ id: meta.last_row_id }, 201);
   } catch (err) {

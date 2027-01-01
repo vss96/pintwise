@@ -3,6 +3,7 @@ import {
   getConfig,
   getDailyPhrase,
   issueContributorToken,
+  normalizeClientId,
   normalizePhrase,
   safeEqual,
   utcDay,
@@ -66,6 +67,8 @@ export async function onRequestPost({ request, env }) {
   }
   const submitted = normalizePhrase(body?.phrase);
   if (!submitted) return json({ error: 'Enter a phrase' }, 400);
+  const clientId = normalizeClientId(body?.clientId);
+  if (!clientId) return json({ error: 'Missing client id' }, 400);
 
   const expected = await getDailyPhrase(config.secret);
   const matches = await safeEqual(submitted, expected);
@@ -85,6 +88,6 @@ export async function onRequestPost({ request, env }) {
   } catch (err) {
     console.error('Phrase throttle clear failed:', err);
   }
-  const session = await issueContributorToken(config.secret);
+  const session = await issueContributorToken(config.secret, clientId);
   return json(session);
 }
