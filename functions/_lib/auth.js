@@ -104,6 +104,11 @@ export function normalizePhrase(input) {
     .replace(/[\s_]+/g, '-');
 }
 
+export function normalizeClientId(input) {
+  const value = String(input ?? '').trim();
+  return /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : '';
+}
+
 export function utcDay(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -177,13 +182,24 @@ export async function authenticate(request, env, allowedRoles) {
   if (!allowedRoles.includes(payload.role)) {
     return { ok: false, status: 403, error: 'Admin unlock required' };
   }
-  return { ok: true, role: payload.role };
+  return { ok: true, role: payload.role, cid: payload.cid };
 }
 
-export async function issueContributorToken(secret, date = new Date()) {
+// Like authenticate(), but for public reads: returns the verified payload or
+// null when no/invalid token is supplied.
+export async function getOptionalAuth(request, env) {
+  const config = getConfig(env);
+  if (!config.configured) return null;
+  const header = request.headers.get('authorization') || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  return verifyToken(config.secret, match[1].trim());
+}
+
+export async function issueContributorToken(secret, clientId, date = new Date()) {
   const now = date.getTime();
   const exp = endOfUtcDay(date) > now ? endOfUtcDay(date) : now + 60_000;
-  const token = await signToken(secret, { role: 'contributor', exp });
+  const token = await signToken(secret, { role: 'contributor', exp, cid: clientId });
   return { token, role: 'contributor', expiresAt: new Date(exp).toISOString() };
 }
 

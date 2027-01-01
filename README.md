@@ -50,7 +50,12 @@ npx wrangler d1 execute pintwise --local  --file=schema.sql
 
 `wrangler.toml` binds the database to the `DB` binding used by the Functions.
 Re-run `npm run db:apply` after schema changes (it is idempotent and also creates
-the `auth_throttle` table).
+the `auth_throttle` table). Existing databases created before `created_by` was
+added need this one-time migration:
+
+```bash
+npx wrangler d1 execute pintwise --remote --file=migrations/001_add_created_by.sql
+```
 
 ### 3. Local development
 
@@ -85,11 +90,13 @@ Reads are public; writes need an unlock inside the app:
 
 - **Daily phrase (contributor)** — a random `adjective-noun` phrase that
   changes every UTC day and is derived from `AUTH_SECRET`. Entering it in the
-  Add Pint view grants add-entry rights until the end of the UTC day.
+  Add Pint view grants add-entry rights until the end of the UTC day. Entries
+  added this way are tied to that browser's random client id, so contributors
+  can delete their own entries (but not mark them paid or delete others').
 - **Admin PIN + pattern (admin)** — both a 6-digit number (e.g. `159632`) and
   a 3x3 dot pattern (4–9 unique dots, e.g. `1-5-9-6`) are required. Unlocking
-  admin grants add, mark paid, delete, and lets the admin see and share today's
-  phrase.
+  admin grants add, mark paid, delete any entry, and lets the admin see and
+  share today's phrase.
 - Everyone else is read-only.
 
 Set the two secrets in Cloudflare Pages (and locally in `.dev.vars` for
@@ -166,7 +173,7 @@ CREATE TABLE IF NOT EXISTS pint_entries (
 | GET    | `/api/pints`             | public            | List all (`?status=pending` filter) |
 | POST   | `/api/pints`             | contributor/admin | Add an entry                        |
 | PATCH  | `/api/pints/:id`         | admin             | Mark an entry paid                  |
-| DELETE | `/api/pints/:id`         | admin             | Delete an entry                     |
+| DELETE | `/api/pints/:id`         | contributor (own) / admin | Delete an entry            |
 | POST   | `/api/auth/phrase`       | public (phrase)   | Verify daily phrase, get token      |
 | GET    | `/api/auth/phrase`       | admin             | Reveal today's phrase               |
 | POST   | `/api/auth/admin`        | public (PIN+pattern) | Verify admin PIN + pattern, get token |
