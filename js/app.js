@@ -180,7 +180,9 @@ class PintApp {
       // Keyboard/screen-reader activation (pointer input is handled by drag).
       btn.addEventListener('click', (e) => {
         if (e.detail !== 0) return;
-        this.pattern.push(n);
+        if (this.pattern[this.pattern.length - 1] !== n) {
+          this.pattern.push(n);
+        }
         this.updatePatternUI();
       });
       grid.appendChild(btn);
@@ -276,9 +278,21 @@ class PintApp {
     const grid = document.getElementById('pattern-grid');
     if (grid) {
       grid.querySelectorAll('.pattern-dot').forEach(dot => {
-        const index = this.pattern.lastIndexOf(Number(dot.dataset.node));
-        dot.classList.toggle('selected', index !== -1);
-        dot.textContent = index !== -1 ? String(index + 1) : '';
+        const node = Number(dot.dataset.node);
+        const visits = [];
+        this.pattern.forEach((value, i) => {
+          if (value === node) visits.push(i + 1);
+        });
+        const selected = visits.length > 0;
+        dot.classList.toggle('selected', selected);
+        dot.textContent = selected ? String(visits[0]) : '';
+        dot.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        dot.setAttribute(
+          'aria-label',
+          selected
+            ? `Dot ${node}, step${visits.length > 1 ? 's' : ''} ${visits.join(', ')}`
+            : `Dot ${node}`
+        );
       });
 
       const geometry = this.patternGeometry();
@@ -300,8 +314,8 @@ class PintApp {
     const status = document.getElementById('pattern-status');
     if (status) {
       status.textContent = this.pattern.length === 0
-        ? 'Drag across at least 4 dots'
-        : `${this.pattern.length} step${this.pattern.length === 1 ? '' : 's'} selected`;
+        ? 'Drag through at least 4 steps — you can revisit dots'
+        : `${this.pattern.length} step${this.pattern.length === 1 ? '' : 's'} selected: ${this.pattern.join(' → ')}`;
     }
     this.updateAdminFormState();
   }
@@ -324,7 +338,7 @@ class PintApp {
       return;
     }
     if (this.pattern.length < 4) {
-      this.showError('Draw at least 4 dots.');
+      this.showError('Draw at least 4 steps.');
       return;
     }
 

@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     return json(
       {
         error:
-          'Admin access is not configured (need ADMIN_PIN 6 digits and ADMIN_PATTERN 4+ digits)',
+          'Admin access is not configured (check ADMIN_PIN and ADMIN_PATTERN)',
       },
       503
     );
@@ -69,7 +69,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Enter the 6-digit PIN' }, 400);
   }
   if (pattern.length < 4) {
-    return json({ error: 'Draw at least 4 dots' }, 400);
+    return json({ error: 'Draw at least 4 steps' }, 400);
   }
 
   const [pinMatches, patternMatches] = await Promise.all([

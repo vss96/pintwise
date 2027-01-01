@@ -820,6 +820,7 @@ body {
   color: var(--muted);
   font-size: 0.85rem;
   min-height: 1.2em;
+  overflow-wrap: anywhere;
 }
 
 .pattern-actions {
