@@ -49,12 +49,13 @@ npx wrangler d1 execute pintwise --local  --file=schema.sql
 ```
 
 `wrangler.toml` binds the database to the `DB` binding used by the Functions.
-Re-run `npm run db:apply` after schema changes (it is idempotent and also creates
-the `auth_throttle` table). Existing databases created before `created_by` was
-added need this one-time migration:
+`npm run db:apply` applies the idempotent `schema.sql` (new tables/indexes),
+and `npm run db:migrate` applies pending `migrations/*.sql` files tracked in
+`schema_migrations`. Both run automatically in the deploy workflow before the
+Pages deploy. For local development:
 
 ```bash
-npx wrangler d1 execute pintwise --remote --file=migrations/001_add_created_by.sql
+npm run db:migrate -- --local
 ```
 
 ### 3. Local development
@@ -82,6 +83,8 @@ deploys automatically. That workflow needs two repo secrets (Settings → Secret
 and variables → Actions):
 
 - `CLOUDFLARE_API_TOKEN` — token with **Account → Cloudflare Pages → Edit**
+  and **Account → D1 → Edit** (D1 access is required so the workflow can apply
+  schema and migrations before deploying)
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account id
 
 ### 5. Access control (write unlock)

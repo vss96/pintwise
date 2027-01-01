@@ -18,6 +18,7 @@
     "pages:dev": "npm run build && wrangler pages dev dist",
     "deploy": "npm run build && wrangler pages deploy dist --project-name=pintwise",
     "db:apply": "wrangler d1 execute pintwise --remote --file=schema.sql",
+    "db:migrate": "node scripts/migrate-d1.mjs",
     "migrate:gen": "node scripts/json-to-d1-sql.mjs"
   },
   "devDependencies": {

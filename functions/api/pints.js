@@ -78,7 +78,9 @@ export async function onRequestPost({ request, env }) {
     );
   }
 
-  const createdBy = auth.role === 'contributor' ? auth.cid : null;
+  // Tokens issued before ownership tracking have no cid; they can still add
+  // entries, just without delete ownership.
+  const createdBy = auth.role === 'contributor' ? (auth.cid || null) : null;
 
   try {
     const { meta } = await env.DB.prepare(
