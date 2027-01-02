@@ -97,7 +97,8 @@ Reads are public; writes need an unlock inside the app:
   added this way are tied to that browser's random client id, so contributors
   can delete their own entries (but not mark them paid or delete others').
 - **Admin PIN + pattern (admin)** — both a 6-digit number (e.g. `159632`) and
-  a 3x3 dot pattern (4–9 unique dots, e.g. `1-5-9-6`) are required. Unlocking
+  a 3x3 dot pattern (at least 4 steps; non-consecutive repeats allowed, e.g.
+  `1-5-9-5-1`) are required. Unlocking
   admin grants add, mark paid, delete any entry, and lets the admin see and
   share today's phrase.
 - Everyone else is read-only.
