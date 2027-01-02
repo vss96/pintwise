@@ -285,7 +285,7 @@ class PintApp {
         });
         const selected = visits.length > 0;
         dot.classList.toggle('selected', selected);
-        dot.textContent = selected ? String(visits[0]) : '';
+        dot.textContent = selected ? String(visits[visits.length - 1]) : '';
         dot.setAttribute('aria-pressed', selected ? 'true' : 'false');
         dot.setAttribute(
           'aria-label',
